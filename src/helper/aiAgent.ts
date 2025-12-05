@@ -182,110 +182,288 @@
 // export default getGroqChatCompletion;
 
 // =========================================
+// import Groq from "groq-sdk";
+// import config from "../config";
+
+// const groq = new Groq({ apiKey: config.ai_agent });
+
+// // All tools go here
+// const tools: Record<string, Function> = {
+//   getTotalExpence: ({ from, to }: { from: string; to: string }) => {
+//     return { total: "1000 Taka", from, to };
+//   },
+
+//   getCurrentTimeAndDate: ({ country }: { country: string }) => {
+//     try {
+//       const time = new Date().toLocaleString("en-US", {
+//         timeZone: "Asia/Dhaka",
+//       });
+//       return { country, time };
+//     } catch {
+//       return { country, time: "Unable to get time" };
+//     }
+//   },
+// };
+
+// // Main AI function
+// export const getGroqChatCompletion = async (userInput: string) => {
+//   const messages: any[] = [
+//     {
+//       role: "system",
+//       content: "You are a helpful assistant. Answer user queries safely.",
+//     },
+//     { role: "user", content: userInput },
+//   ];
+
+//   try {
+//     while (true) {
+//       const completion = await groq.chat.completions.create({
+//         model: "llama-3.3-70b-versatile",
+//         messages,
+//         tools: Object.keys(tools).map((name) => ({
+//           type: "function",
+//           function: {
+//             name,
+//             description: `Tool: ${name}`,
+//             parameters: {
+//               type: "object",
+//               properties: {
+//                 from: { type: "string" },
+//                 to: { type: "string" },
+//                 country: { type: "string" },
+//               },
+//             },
+//           },
+//         })),
+//       });
+
+//       const msg = completion?.choices[0]?.message;
+//       messages.push(msg);
+
+//       const toolCall = msg?.tool_calls?.[0];
+
+//       // No tool call → return AI answer
+//       if (!toolCall) return msg?.content;
+
+//       // Execute tool safely
+//       let args: any = {};
+//       try {
+//         args = JSON.parse(toolCall.function.arguments);
+//       } catch {
+//         messages.push({
+//           role: "assistant",
+//           content: "Could not parse tool arguments. Ignoring tool.",
+//         });
+//         return msg.content; // fallback to normal AI response
+//       }
+
+//       const toolFn = tools[toolCall.function.name];
+//       if (!toolFn) {
+//         messages.push({
+//           role: "assistant",
+//           content: `Tool "${toolCall.function.name}" not found. Ignoring tool.`,
+//         });
+//         return msg.content; // fallback
+//       }
+
+//       // Run tool
+//       let result: any;
+//       try {
+//         result = toolFn(args);
+//       } catch (err: any) {
+//         messages.push({
+//           role: "assistant",
+//           content: `Tool "${toolCall.function.name}" failed: ${err.message}`,
+//         });
+//         return msg.content; // fallback
+//       }
+
+//       // Push tool result
+//       messages.push({
+//         role: "tool",
+//         tool_call_id: toolCall.id,
+//         content: JSON.stringify(result),
+//       });
+//     }
+//   } catch (error: any) {
+//     return `AI agent error: ${error.message || error}`;
+//   }
+// };
+
+// =====================================================
 import Groq from "groq-sdk";
 import config from "../config";
 
+const expenseDB: any = [];
+const incomeDB: any = [];
+
 const groq = new Groq({ apiKey: config.ai_agent });
 
-// All tools go here
-const tools: Record<string, Function> = {
-  getTotalExpence: ({ from, to }: { from: string; to: string }) => {
-    return { total: "1000 Taka", from, to };
-  },
-
-  getCurrentTimeAndDate: ({ country }: { country: string }) => {
-    try {
-      const time = new Date().toLocaleString("en-US", {
-        timeZone: "Asia/Dhaka",
-      });
-      return { country, time };
-    } catch {
-      return { country, time: "Unable to get time" };
-    }
-  },
-};
-
-// Main AI function
-export const getGroqChatCompletion = async (userInput: string) => {
+// For API usage - single message handling
+export async function getGroqChatCompletion(userMessage: string) {
   const messages: any[] = [
     {
       role: "system",
-      content: "You are a helpful assistant. Answer user queries safely.",
+      content: `You are Josh, a personal finance assistant. Your task is to assist user with their expenses, balances and financial planning.
+            You have access to following tools:
+            1. getTotalExpense({from, to}): string // Get total expense for a time period.
+            2. addExpense({name, amount}): string // Add new expense to the expense database.
+            3. addIncome({name, amount}): string // Add new income to income database.
+            4. getMoneyBalance(): string // Get remaining money balance from database.
+
+            current datetime: ${new Date().toUTCString()}`,
     },
-    { role: "user", content: userInput },
+    {
+      role: "user",
+      content: userMessage,
+    },
   ];
 
-  try {
-    while (true) {
-      const completion = await groq.chat.completions.create({
-        model: "llama-3.3-70b-versatile",
-        messages,
-        tools: Object.keys(tools).map((name) => ({
+  // Agent loop for tool calls
+  while (true) {
+    const completion = await groq.chat.completions.create({
+      model: "llama-3.3-70b-versatile",
+      messages,
+      tools: [
+        {
           type: "function",
           function: {
-            name,
-            description: `Tool: ${name}`,
+            name: "getTotalExpense",
+            description: "Get total expense from date to date.",
             parameters: {
               type: "object",
               properties: {
-                from: { type: "string" },
-                to: { type: "string" },
-                country: { type: "string" },
+                from: {
+                  type: "string",
+                  description: "From date to get the expense.",
+                },
+                to: {
+                  type: "string",
+                  description: "To date to get the expense.",
+                },
               },
             },
           },
-        })),
-      });
+        },
+        {
+          type: "function",
+          function: {
+            name: "addExpense",
+            description: "Add new expense entry to the expense database.",
+            parameters: {
+              type: "object",
+              properties: {
+                name: {
+                  type: "string",
+                  description: "Name of the expense. e.g., Bought an iphone",
+                },
+                amount: {
+                  type: "string",
+                  description: "Amount of the expense.",
+                },
+              },
+            },
+          },
+        },
+        {
+          type: "function",
+          function: {
+            name: "addIncome",
+            description: "Add new income entry to income database",
+            parameters: {
+              type: "object",
+              properties: {
+                name: {
+                  type: "string",
+                  description: "Name of the income. e.g., Got salary",
+                },
+                amount: {
+                  type: "string",
+                  description: "Amount of the income.",
+                },
+              },
+            },
+          },
+        },
+        {
+          type: "function",
+          function: {
+            name: "getMoneyBalance",
+            description: "Get remaining money balance from database.",
+          },
+        },
+      ],
+    });
 
-      const msg = completion?.choices[0]?.message;
-      messages.push(msg);
+    const assistantMessage = completion?.choices[0]?.message;
 
-      const toolCall = msg?.tool_calls?.[0];
+    if (!assistantMessage) {
+      throw new Error("No response received from AI");
+    }
 
-      // No tool call → return AI answer
-      if (!toolCall) return msg?.content;
+    messages.push(assistantMessage);
 
-      // Execute tool safely
-      let args: any = {};
-      try {
-        args = JSON.parse(toolCall.function.arguments);
-      } catch {
-        messages.push({
-          role: "assistant",
-          content: "Could not parse tool arguments. Ignoring tool.",
-        });
-        return msg.content; // fallback to normal AI response
+    const toolCalls = assistantMessage.tool_calls;
+
+    // If no tool calls, return the final response
+    if (!toolCalls) {
+      return assistantMessage.content;
+    }
+
+    // Process tool calls
+    for (const tool of toolCalls) {
+      const functionName = tool.function.name;
+      const functionArgs = tool.function.arguments;
+
+      let result = "";
+      if (functionName === "getTotalExpense") {
+        result = getTotalExpense(JSON.parse(functionArgs));
+      } else if (functionName === "addExpense") {
+        result = addExpense(JSON.parse(functionArgs));
+      } else if (functionName === "addIncome") {
+        result = addIncome(JSON.parse(functionArgs));
+      } else if (functionName === "getMoneyBalance") {
+        result = getMoneyBalance();
       }
 
-      const toolFn = tools[toolCall.function.name];
-      if (!toolFn) {
-        messages.push({
-          role: "assistant",
-          content: `Tool "${toolCall.function.name}" not found. Ignoring tool.`,
-        });
-        return msg.content; // fallback
-      }
-
-      // Run tool
-      let result: any;
-      try {
-        result = toolFn(args);
-      } catch (err: any) {
-        messages.push({
-          role: "assistant",
-          content: `Tool "${toolCall.function.name}" failed: ${err.message}`,
-        });
-        return msg.content; // fallback
-      }
-
-      // Push tool result
       messages.push({
         role: "tool",
-        tool_call_id: toolCall.id,
-        content: JSON.stringify(result),
+        tool_call_id: tool.id,
+        content: result,
       });
     }
-  } catch (error: any) {
-    return `AI agent error: ${error.message || error}`;
   }
-};
+}
+
+/**
+ * Get total expense
+ */
+function getTotalExpense({ from, to }: { from: string; to: string }) {
+  const expense = expenseDB.reduce((acc: any, item: any) => {
+    return acc + item.amount;
+  }, 0);
+  return `${expense} INR`;
+}
+
+function addExpense({ name, amount }: { name: string; amount: number }) {
+  expenseDB.push({ name, amount: Number(amount) });
+  return "Added to the database.";
+}
+
+function addIncome({ name, amount }: { name: string; amount: number }) {
+  incomeDB.push({ name, amount: Number(amount) });
+  return "Added to the income database.";
+}
+
+function getMoneyBalance() {
+  const totalIncome = incomeDB.reduce(
+    (acc: any, item: any) => acc + item.amount,
+    0
+  );
+  const totalExpense = expenseDB.reduce(
+    (acc: any, item: any) => acc + item.amount,
+    0
+  );
+
+  return `${totalIncome - totalExpense} INR`;
+}
