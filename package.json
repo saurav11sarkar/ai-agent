@@ -1,0 +1,26 @@
+{
+  "name": "ai-agent",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --watch --env-file=.env src/server.ts",
+    "build": "tsc",
+    "start": "bun run dist/server.js",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "tsx": "^4.21.0"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.2.1",
+    "groq-sdk": "^0.37.0",
+    "mongoose": "^9.0.0"
+  }
+}
