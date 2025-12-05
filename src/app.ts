@@ -5,12 +5,14 @@ import express, {
 } from "express";
 import cors from "cors";
 import router from "./routes/routes";
+import cookieParser from "cookie-parser";
 
 const app = express();
 
 app.use(cors({ origin: "*", credentials: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
 
 app.use("/api/v1", router);
 
@@ -28,6 +30,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
     path: req.originalUrl,
   });
 });
+
 app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
   const statusCode = req.statusCode || 500;
   res.status(statusCode).json({
@@ -35,6 +38,7 @@ app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
     success: false,
     message: err.message || "Internal Server Error",
     error: err || null,
+    stack: err.stack || null,
   });
 });
 
